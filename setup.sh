@@ -33,13 +33,13 @@ ask() {
   local secret="${3:-}"
   local value=""
   if [[ "${secret}" == "secret" ]]; then
-    read -rsp "${prompt}" value >&2
+    read -rsp "${prompt}" value < /dev/tty
     echo >&2
   elif [[ -n "${default}" ]]; then
-    read -rp "${prompt} [${default}]: " value >&2
+    read -rp "${prompt} [${default}]: " value < /dev/tty
     value="${value:-${default}}"
   else
-    read -rp "${prompt}: " value >&2
+    read -rp "${prompt}: " value < /dev/tty
   fi
   printf "%s" "${value}"
 }
@@ -64,46 +64,72 @@ NODE
 systemctl stop gapgram-panel.service >/dev/null 2>&1 || true
 systemctl reset-failed gapgram-panel.service >/dev/null 2>&1 || true
 
-echo
-echo "Enter the settings for the permanent panel service."
-PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
-while [[ -z "${PANEL_PASSWORD}" ]]; do
-  echo "Password cannot be empty."
-  PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
-done
-
-PUBLIC_HOST="$(ask "Server IP or domain, without http" "")"
-while [[ -z "${PUBLIC_HOST}" ]]; do
-  echo "Server address is required."
-  PUBLIC_HOST="$(ask "Server IP or domain, without http" "")"
-done
-PUBLIC_HOST="${PUBLIC_HOST#http://}"
-PUBLIC_HOST="${PUBLIC_HOST#https://}"
-PUBLIC_HOST="${PUBLIC_HOST%%/*}"
-
-WEB_PORT="$(ask "Panel web port" "3000")"
-API_PORT="$(ask "Stats API port" "8787")"
-GENERATED_TOKEN="$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")"
-INGEST_TOKEN="$(ask "App stats token" "${GENERATED_TOKEN}")"
-
-SCHEME="$(ask "Protocol" "http")"
-if [[ "${SCHEME}" != "http" && "${SCHEME}" != "https" ]]; then
-  SCHEME="http"
+KEEP_SETTINGS=0
+if [[ -f "${INSTALL_DIR}/.env" ]]; then
+  KEEP_ANSWER="$(ask "Keep the current panel settings?" "Y")"
+  if [[ "${KEEP_ANSWER}" =~ ^[Yy]$ ]]; then
+    KEEP_SETTINGS=1
+  fi
 fi
-PUBLIC_API="${SCHEME}://${PUBLIC_HOST}:${API_PORT}"
+
+if [[ "${KEEP_SETTINGS}" -eq 1 ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "${INSTALL_DIR}/.env"
+  set +a
+  PUBLIC_API="${NEXT_PUBLIC_GAPGRAM_API}"
+  INGEST_TOKEN="${GAPGRAM_INGEST_TOKEN}"
+  SCHEME="${PUBLIC_API%%://*}"
+  PUBLIC_HOST="${PUBLIC_API#*://}"
+  PUBLIC_HOST="${PUBLIC_HOST%%:*}"
+  PUBLIC_HOST="${PUBLIC_HOST%%/*}"
+  echo "Keeping the saved panel settings."
+else
+  echo
+  echo "Enter the settings for the permanent panel service."
+  PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
+  while [[ -z "${PANEL_PASSWORD}" ]]; do
+    echo "Password cannot be empty."
+    PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
+  done
+
+  PUBLIC_HOST="$(ask "Server IP or domain, without http" "")"
+  while [[ -z "${PUBLIC_HOST}" ]]; do
+    echo "Server address is required."
+    PUBLIC_HOST="$(ask "Server IP or domain, without http" "")"
+  done
+  PUBLIC_HOST="${PUBLIC_HOST#http://}"
+  PUBLIC_HOST="${PUBLIC_HOST#https://}"
+  PUBLIC_HOST="${PUBLIC_HOST%%/*}"
+
+  WEB_PORT="$(ask "Panel web port" "3000")"
+  API_PORT="$(ask "Stats API port" "8787")"
+  GENERATED_TOKEN="$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")"
+  INGEST_TOKEN="$(ask "App stats token" "${GENERATED_TOKEN}")"
+
+  SCHEME="$(ask "Protocol" "http")"
+  if [[ "${SCHEME}" != "http" && "${SCHEME}" != "https" ]]; then
+    SCHEME="http"
+  fi
+  PUBLIC_API="${SCHEME}://${PUBLIC_HOST}:${API_PORT}"
+fi
 
 mkdir -p "${INSTALL_DIR}"
-rsync -a --delete \
-  --exclude ".git/" \
-  --exclude "node_modules/" \
-  --exclude ".next/" \
-  --exclude "data/" \
-  --exclude ".env" \
-  "${SOURCE_DIR}/" "${INSTALL_DIR}/"
+if [[ "${SOURCE_DIR}" != "${INSTALL_DIR}" ]]; then
+  rsync -a --delete \
+    --exclude ".git/" \
+    --exclude "node_modules/" \
+    --exclude ".next/" \
+    --exclude "data/" \
+    --exclude ".env" \
+    "${SOURCE_DIR}/" "${INSTALL_DIR}/"
+fi
 
 cd "${INSTALL_DIR}"
 chmod +x setup.sh start.sh
-write_env
+if [[ "${KEEP_SETTINGS}" -ne 1 ]]; then
+  write_env
+fi
 
 npm install
 npm run build
@@ -165,7 +191,7 @@ echo
 echo "The panel is running."
 echo "Install path: ${INSTALL_DIR}"
 echo "Page: ${SCHEME}://${PUBLIC_HOST}:${WEB_PORT}"
-echo "The panel password is the one you just entered."
+echo "Panel password: the saved panel password."
 echo
 echo "Put these two values in BuildVars.java in the Android app:"
 echo "GAPGRAM_STATS_URL = \"${PUBLIC_API}\";"
