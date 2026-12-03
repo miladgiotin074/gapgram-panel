@@ -44,6 +44,23 @@ ask() {
   printf "%s" "${value}"
 }
 
+write_env() {
+  export PANEL_PASSWORD INGEST_TOKEN API_PORT WEB_PORT PUBLIC_API
+  node <<'NODE'
+const fs = require("fs");
+const escape = (value) => JSON.stringify(String(value ?? ""));
+const body = [
+  "PANEL_PASSWORD=" + escape(process.env.PANEL_PASSWORD),
+  "GAPGRAM_INGEST_TOKEN=" + escape(process.env.INGEST_TOKEN),
+  "API_PORT=" + escape(process.env.API_PORT),
+  "WEB_PORT=" + escape(process.env.WEB_PORT),
+  "NEXT_PUBLIC_GAPGRAM_API=" + escape(process.env.PUBLIC_API)
+].join("\n") + "\n";
+fs.writeFileSync(".env", body, { mode: 0o600 });
+NODE
+  chmod 600 .env
+}
+
 echo
 echo "Enter the settings for the permanent panel service."
 PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
@@ -72,29 +89,17 @@ if [[ "${SCHEME}" != "http" && "${SCHEME}" != "https" ]]; then
 fi
 PUBLIC_API="${SCHEME}://${PUBLIC_HOST}:${API_PORT}"
 
-export PANEL_PASSWORD GAPGRAM_INGEST_TOKEN="${INGEST_TOKEN}" API_PORT WEB_PORT
-export NEXT_PUBLIC_GAPGRAM_API="${PUBLIC_API}"
-
-node <<'NODE'
-const fs = require("fs");
-const keys = ["PANEL_PASSWORD", "GAPGRAM_INGEST_TOKEN", "API_PORT", "WEB_PORT", "NEXT_PUBLIC_GAPGRAM_API"];
-const body = keys.map((key) => key + "=" + JSON.stringify(process.env[key] || "")).join("\n") + "\n";
-fs.writeFileSync(".env", body, { mode: 0o600 });
-NODE
-chmod 600 .env
+write_env
+chmod +x setup.sh start.sh
 
 npm install
 npm run build
 
 if ! id gapgram >/dev/null 2>&1; then
-  useradd --system --create-home --home-dir "${APP_DIR}" --shell /usr/sbin/nologin gapgram
+  useradd --system --home-dir "${APP_DIR}" --shell /usr/sbin/nologin gapgram
 fi
 mkdir -p data
 chown -R gapgram:gapgram "${APP_DIR}"
-
-NODE_BIN="$(command -v node)"
-CONCURRENTLY="${APP_DIR}/node_modules/.bin/concurrently"
-NEXT_BIN="${APP_DIR}/node_modules/.bin/next"
 
 cat > /etc/systemd/system/gapgram-panel.service <<UNIT
 [Unit]
@@ -108,9 +113,10 @@ User=gapgram
 Group=gapgram
 WorkingDirectory=${APP_DIR}
 EnvironmentFile=${APP_DIR}/.env
-ExecStart=${CONCURRENTLY} -n api,web "${NODE_BIN} server/index.js" "${NEXT_BIN} start -H 0.0.0.0 -p ${WEB_PORT}"
+ExecStart=/bin/bash ${APP_DIR}/start.sh
 Restart=always
 RestartSec=3
+KillMode=control-group
 
 [Install]
 WantedBy=multi-user.target
@@ -120,9 +126,26 @@ systemctl daemon-reload
 systemctl enable gapgram-panel.service
 systemctl restart gapgram-panel.service
 
-if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
-  ufw allow "${WEB_PORT}/tcp"
-  ufw allow "${API_PORT}/tcp"
+if command -v ufw >/dev/null 2>&1; then
+  ufw allow "${WEB_PORT}/tcp" >/dev/null 2>&1 || true
+  ufw allow "${API_PORT}/tcp" >/dev/null 2>&1 || true
+fi
+
+echo "Waiting for the panel ports..."
+READY=0
+for _ in $(seq 1 30); do
+  if curl -fsS "http://127.0.0.1:${WEB_PORT}" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:${API_PORT}/api/health" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 1
+done
+
+if [[ "${READY}" -ne 1 ]]; then
+  echo "The panel did not start. Recent logs:"
+  journalctl -u gapgram-panel -n 80 --no-pager || true
+  systemctl status gapgram-panel --no-pager || true
+  exit 1
 fi
 
 echo
@@ -135,3 +158,4 @@ echo "GAPGRAM_STATS_URL = \"${PUBLIC_API}\";"
 echo "GAPGRAM_STATS_TOKEN = \"${INGEST_TOKEN}\";"
 echo
 echo "Service status: systemctl status gapgram-panel"
+echo "If the page is still unreachable from outside, open ports ${WEB_PORT} and ${API_PORT} in the cloud firewall too."
