@@ -7,7 +7,7 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 if ! command -v apt-get >/dev/null 2>&1; then
-  echo "این اسکریپت برای اوبونتو و دبیان است."
+  echo "This script supports Ubuntu and Debian only."
   exit 1
 fi
 
@@ -45,28 +45,28 @@ ask() {
 }
 
 echo
-echo "اطلاعات اجرای دائمی پنل را وارد کنید."
-PANEL_PASSWORD="$(ask "رمز ورود پنل: " "" secret)"
+echo "Enter the settings for the permanent panel service."
+PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
 while [[ -z "${PANEL_PASSWORD}" ]]; do
-  echo "رمز نمی‌تواند خالی باشد."
-  PANEL_PASSWORD="$(ask "رمز ورود پنل: " "" secret)"
+  echo "Password cannot be empty."
+  PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
 done
 
-PUBLIC_HOST="$(ask "IP یا دامنهٔ سرور، بدون http" "")"
+PUBLIC_HOST="$(ask "Server IP or domain, without http" "")"
 while [[ -z "${PUBLIC_HOST}" ]]; do
-  echo "آدرس سرور لازم است."
-  PUBLIC_HOST="$(ask "IP یا دامنهٔ سرور، بدون http" "")"
+  echo "Server address is required."
+  PUBLIC_HOST="$(ask "Server IP or domain, without http" "")"
 done
 PUBLIC_HOST="${PUBLIC_HOST#http://}"
 PUBLIC_HOST="${PUBLIC_HOST#https://}"
 PUBLIC_HOST="${PUBLIC_HOST%%/*}"
 
-WEB_PORT="$(ask "پورت صفحهٔ پنل" "3000")"
-API_PORT="$(ask "پورت دریافت آمار" "8787")"
+WEB_PORT="$(ask "Panel web port" "3000")"
+API_PORT="$(ask "Stats API port" "8787")"
 GENERATED_TOKEN="$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")"
-INGEST_TOKEN="$(ask "توکن آمار اپ" "${GENERATED_TOKEN}")"
+INGEST_TOKEN="$(ask "App stats token" "${GENERATED_TOKEN}")"
 
-SCHEME="$(ask "پروتکل" "http")"
+SCHEME="$(ask "Protocol" "http")"
 if [[ "${SCHEME}" != "http" && "${SCHEME}" != "https" ]]; then
   SCHEME="http"
 fi
@@ -126,12 +126,12 @@ if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
 fi
 
 echo
-echo "پنل در حال اجراست."
-echo "صفحه: ${SCHEME}://${PUBLIC_HOST}:${WEB_PORT}"
-echo "رمز پنل همان چیزی است که وارد کردید."
+echo "The panel is running."
+echo "Page: ${SCHEME}://${PUBLIC_HOST}:${WEB_PORT}"
+echo "The panel password is the one you just entered."
 echo
-echo "این دو مقدار را در اپ اندروید، فایل BuildVars.java بگذارید:"
+echo "Put these two values in BuildVars.java in the Android app:"
 echo "GAPGRAM_STATS_URL = \"${PUBLIC_API}\";"
 echo "GAPGRAM_STATS_TOKEN = \"${INGEST_TOKEN}\";"
 echo
-echo "وضعیت سرویس: systemctl status gapgram-panel"
+echo "Service status: systemctl status gapgram-panel"
