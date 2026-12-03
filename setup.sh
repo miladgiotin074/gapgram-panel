@@ -11,12 +11,12 @@ if ! command -v apt-get >/dev/null 2>&1; then
   exit 1
 fi
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "${APP_DIR}"
+SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_DIR="/opt/gapgram-panel"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl gnupg
+apt-get install -y ca-certificates curl gnupg rsync
 
 NODE_MAJOR=0
 if command -v node >/dev/null 2>&1; then
@@ -61,6 +61,9 @@ NODE
   chmod 600 .env
 }
 
+systemctl stop gapgram-panel.service >/dev/null 2>&1 || true
+systemctl reset-failed gapgram-panel.service >/dev/null 2>&1 || true
+
 echo
 echo "Enter the settings for the permanent panel service."
 PANEL_PASSWORD="$(ask "Panel login password: " "" secret)"
@@ -89,17 +92,27 @@ if [[ "${SCHEME}" != "http" && "${SCHEME}" != "https" ]]; then
 fi
 PUBLIC_API="${SCHEME}://${PUBLIC_HOST}:${API_PORT}"
 
-write_env
+mkdir -p "${INSTALL_DIR}"
+rsync -a --delete \
+  --exclude ".git/" \
+  --exclude "node_modules/" \
+  --exclude ".next/" \
+  --exclude "data/" \
+  --exclude ".env" \
+  "${SOURCE_DIR}/" "${INSTALL_DIR}/"
+
+cd "${INSTALL_DIR}"
 chmod +x setup.sh start.sh
+write_env
 
 npm install
 npm run build
 
 if ! id gapgram >/dev/null 2>&1; then
-  useradd --system --home-dir "${APP_DIR}" --shell /usr/sbin/nologin gapgram
+  useradd --system --home-dir "${INSTALL_DIR}" --shell /usr/sbin/nologin gapgram
 fi
-mkdir -p data
-chown -R gapgram:gapgram "${APP_DIR}"
+mkdir -p "${INSTALL_DIR}/data"
+chown -R gapgram:gapgram "${INSTALL_DIR}"
 
 cat > /etc/systemd/system/gapgram-panel.service <<UNIT
 [Unit]
@@ -111,9 +124,9 @@ Wants=network-online.target
 Type=simple
 User=gapgram
 Group=gapgram
-WorkingDirectory=${APP_DIR}
-EnvironmentFile=${APP_DIR}/.env
-ExecStart=/bin/bash ${APP_DIR}/start.sh
+WorkingDirectory=${INSTALL_DIR}
+EnvironmentFile=${INSTALL_DIR}/.env
+ExecStart=/bin/bash ${INSTALL_DIR}/start.sh
 Restart=always
 RestartSec=3
 KillMode=control-group
@@ -133,7 +146,7 @@ fi
 
 echo "Waiting for the panel ports..."
 READY=0
-for _ in $(seq 1 30); do
+for _ in $(seq 1 45); do
   if curl -fsS "http://127.0.0.1:${WEB_PORT}" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:${API_PORT}/api/health" >/dev/null 2>&1; then
     READY=1
     break
@@ -150,6 +163,7 @@ fi
 
 echo
 echo "The panel is running."
+echo "Install path: ${INSTALL_DIR}"
 echo "Page: ${SCHEME}://${PUBLIC_HOST}:${WEB_PORT}"
 echo "The panel password is the one you just entered."
 echo
