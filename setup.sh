@@ -33,13 +33,13 @@ ask() {
   local secret="${3:-}"
   local value=""
   if [[ "${secret}" == "secret" ]]; then
-    read -rsp "${prompt}" value
-    echo
+    read -rsp "${prompt}" value >&2
+    echo >&2
   elif [[ -n "${default}" ]]; then
-    read -rp "${prompt} [${default}]: " value
+    read -rp "${prompt} [${default}]: " value >&2
     value="${value:-${default}}"
   else
-    read -rp "${prompt}: " value
+    read -rp "${prompt}: " value >&2
   fi
   printf "%s" "${value}"
 }
