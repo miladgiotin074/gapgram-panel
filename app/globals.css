@@ -1,0 +1,108 @@
+:root {
+  color-scheme: dark;
+  --bg: #14110d;
+  --card: #221c16;
+  --line: #3a3127;
+  --text: #f6efe4;
+  --muted: #b4a594;
+  --accent: #e2a15a;
+  --online: #8fbf7a;
+  --offline: #c47b62;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 90% -10%, rgba(226, 161, 90, 0.18), transparent 32%),
+    var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", Tahoma, sans-serif;
+}
+
+main {
+  width: min(1100px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 32px 0 64px;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 24px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 40px;
+  letter-spacing: -0.04em;
+}
+
+p { color: var(--muted); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+
+.card, .panel, form {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.card { padding: 16px; }
+.card strong { display: block; font-size: 32px; margin-top: 8px; }
+.card span, th { color: var(--muted); font-size: 13px; }
+
+.panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.panel { padding: 16px 18px 8px; }
+.row { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: right; padding: 12px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.status { font-weight: 700; }
+.status.online { color: var(--online); }
+.status.offline { color: var(--offline); }
+
+form {
+  width: min(420px, 100%);
+  margin: 12vh auto;
+  padding: 28px;
+}
+
+input, button {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #2b241d;
+  color: var(--text);
+  padding: 12px 14px;
+  font: inherit;
+}
+
+button {
+  margin-top: 12px;
+  background: var(--accent);
+  color: #24180d;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.error { color: var(--offline); }
+
+@media (max-width: 800px) {
+  .grid, .panels { grid-template-columns: 1fr; }
+  h1 { font-size: 32px; }
+}
