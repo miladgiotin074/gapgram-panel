@@ -1,16 +1,20 @@
 {
-  "name": "gapgram-panel",
+  "name": "telegram-admin-panel",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n api,web -c cyan,yellow \"node server/index.js\" \"next dev -p 3000\"",
+    "dev": "next dev",
     "build": "next build",
-    "start": "concurrently -n api,web -c cyan,yellow \"node server/index.js\" \"next start -p 3000\""
+    "start": "next start -H 0.0.0.0"
   },
   "dependencies": {
-    "concurrently": "^9.1.2",
-    "express": "^4.21.2",
-    "next": "^14.2.18",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "next": "^15.5.6",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "typescript": "^5.8.3"
   }
 }
